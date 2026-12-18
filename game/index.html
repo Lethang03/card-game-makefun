@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanternchain — a night-market card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root{
+    --ink:#1d1430; --paper:#f7ead2; --paper2:#efdcb8; --gold:#f2b544;
+    --ember:#e4572e; --tide:#2e86ab; --leaf:#4c956c; --star:#8e6cc8;
+    --felt:#123c3a; --felt2:#0b2a2c; --cream:#fff6e3;
+  }
+  html,body{height:100%;}
+  body{
+    font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+    background:
+      radial-gradient(1100px 500px at 50% -10%, #2a5d5a 0%, transparent 60%),
+      radial-gradient(900px 600px at 85% 110%, #274b63 0%, transparent 55%),
+      linear-gradient(160deg, #0e3233, #081f24 70%);
+    color: var(--cream); overflow: hidden; user-select: none;
+  }
+  #app{ position:relative; width:1280px; height:800px; margin:0 auto; overflow:hidden; }
+  /* hanging lanterns */
+  .lanterns{ position:absolute; inset:0 0 auto 0; height:120px; pointer-events:none; z-index:1; }
+  .lantern{ position:absolute; top:-14px; width:34px; height:44px; border-radius:46% 46% 50% 50%;
+    background: radial-gradient(circle at 50% 42%, #ffe9a8, #f6a93b 55%, #c96a1e);
+    box-shadow:0 0 26px 8px rgba(246,169,59,.45); animation:sway 5s ease-in-out infinite alternate; transform-origin:50% -30px; }
+  .lantern::before{ content:""; position:absolute; left:50%; top:-46px; width:2px; height:46px; background:rgba(255,230,180,.5); }
+  .lantern::after{ content:""; position:absolute; left:50%; bottom:-13px; width:3px; height:13px; background:#e4572e; transform:translateX(-50%); }
+  @keyframes sway{ from{transform:rotate(-3deg)} to{transform:rotate(3deg)} }
+  .stars{ position:absolute; inset:0; pointer-events:none; opacity:.55; z-index:0;
+    background-image:
+      radial-gradient(2px 2px at 90px 70px, #fff8, transparent),
+      radial-gradient(1.6px 1.6px at 300px 40px, #fff7, transparent),
+      radial-gradient(2px 2px at 560px 90px, #fff6, transparent),
+      radial-gradient(1.5px 1.5px at 820px 50px, #fff8, transparent),
+      radial-gradient(2px 2px at 1080px 80px, #fff7, transparent),
+      radial-gradient(1.5px 1.5px at 1200px 150px, #fff6, transparent),
+      radial-gradient(1.6px 1.6px at 170px 180px, #fff5, transparent),
+      radial-gradient(1.4px 1.4px at 700px 160px, #fff5, transparent); }
+
+  /* ---------- table ---------- */
+  #table{ position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; padding:14px 26px 10px; }
+  .row{ display:flex; align-items:center; gap:16px; }
+  .portrait{ width:74px; height:74px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
+    font-size:38px; border:3px solid var(--gold); background:radial-gradient(circle at 35% 30%, #3d6b66, #14302f);
+    box-shadow:0 4px 14px rgba(0,0,0,.5); position:relative; }
+  .portrait.hit{ animation:shake .45s; }
+  @keyframes shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 55%{transform:translateX(5px)} 80%{transform:translateX(-3px)} }
+  .who{ min-width:210px; }
+  .who .name{ font-size:23px; letter-spacing:.4px; color:var(--cream); }
+  .who .role{ font-size:13px; font-style:italic; color:#cfe3d8; opacity:.85; }
+  .hpwrap{ width:230px; }
+  .hpbar{ height:20px; border-radius:11px; background:#0009; border:1px solid #ffffff44; overflow:hidden; position:relative; }
+  .hpfill{ height:100%; background:linear-gradient(90deg,#d64541,#f2784b); transition:width .55s ease; }
+  .hpfill.ally{ background:linear-gradient(90deg,#3fae6a,#8fd14f); }
+  .hptext{ position:absolute; inset:0; display:grid; place-items:center; font-size:14px; font-weight:bold; color:#fff; text-shadow:0 1px 3px #000; }
+  .shield{ display:inline-block; margin-top:4px; font-size:14px; color:#bfe3ff; }
+  .energy{ display:flex; gap:5px; align-items:center; font-size:15px; }
+  .orb{ width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:13px;
+    background:radial-gradient(circle at 40% 35%, #fff3c4, var(--gold) 60%, #b97a17); color:#5a3a00; box-shadow:0 0 10px #f2b54488; }
+  .orb.spent{ background:#2c3e3c; color:#7d938c; box-shadow:none; }
+  .pile{ text-align:center; font-size:12px; color:#cfe3d8; }
+  .pile .stack{ width:44px; height:60px; margin:0 auto 3px; border-radius:6px; border:2px solid var(--gold);
+    background:repeating-linear-gradient(45deg,#7a2e4f 0 6px,#93395f 6px 12px); display:grid; place-items:center; font-size:19px; color:#ffe9a8; }
+  .spacer{ flex:1; }
+
+  #foeHand{ display:flex; justify-content:center; gap:8px; height:86px; margin-top:2px; }
+  .cardback{ width:62px; height:86px; border-radius:8px; border:2px solid #e8c97a;
+    background:radial-gradient(circle at 50% 38%, #a8436b, #5d2140 75%); display:grid; place-items:center;
+    font-size:26px; color:#ffd98a; box-shadow:0 5px 12px rgba(0,0,0,.45); transform:rotate(var(--tilt,0deg)) translateY(var(--dip,0px)); }
+
+  #arena{ flex:1; display:flex; align-items:center; gap:18px; min-height:0; }
+  #log{ width:252px; height:196px; overflow:hidden; background:#06181acc; border:1px solid #ffffff2e; border-radius:12px;
+    padding:10px 12px; font-size:13.5px; line-height:1.45; color:#dcefe4; }
+  #log b{ color:var(--gold); }
+  #center{ flex:1; text-align:center; position:relative; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #banner{ font-size:30px; letter-spacing:1px; color:var(--gold); text-shadow:0 2px 10px #000a; min-height:40px; }
+  #chain{ margin-top:6px; font-size:17px; color:#ffe9a8; min-height:24px; }
+  #chain .pip{ display:inline-block; width:15px; height:15px; border-radius:50%; margin:0 2px; vertical-align:-2px; border:2px solid #fff8; }
+  #played{ display:flex; gap:14px; justify-content:center; margin-top:12px; min-height:118px; }
+  .mini{ width:84px; height:118px; border-radius:9px; background:linear-gradient(170deg,var(--paper),var(--paper2));
+    color:var(--ink); border:2px solid var(--gold); box-shadow:0 8px 18px rgba(0,0,0,.5); padding:6px; text-align:center;
+    animation:pop .35s ease; position:relative; }
+  @keyframes pop{ from{transform:translateY(26px) scale(.8); opacity:0} to{transform:none; opacity:1} }
+  .mini .glyph{ font-size:30px; line-height:1.15; }
+  .mini .mname{ font-size:12.5px; font-weight:bold; line-height:1.15; }
+  .mini .mstat{ font-size:15px; margin-top:3px; }
+  #side{ width:252px; display:flex; flex-direction:column; gap:10px; align-items:stretch; }
+  .statbox{ background:#06181acc; border:1px solid #ffffff2e; border-radius:12px; padding:10px 14px; font-size:15px; line-height:1.55; }
+  .statbox b{ color:var(--gold); font-size:19px; }
+  button{ font-family:inherit; cursor:pointer; border:none; border-radius:12px; }
+  #endTurn{ padding:15px 10px; font-size:20px; font-weight:bold; letter-spacing:.5px; color:#3a2400;
+    background:linear-gradient(180deg,#ffd98a,var(--gold)); box-shadow:0 5px 0 #9a6a14, 0 10px 20px rgba(0,0,0,.45); }
+  #endTurn:hover:not(:disabled){ filter:brightness(1.07); }
+  #endTurn:disabled{ filter:grayscale(.8) brightness(.6); cursor:default; }
+  .smallbtns{ display:flex; gap:8px; }
+  .smallbtns button{ flex:1; padding:9px 4px; font-size:14.5px; background:#ffffff1c; color:var(--cream); border:1px solid #ffffff38; }
+  .smallbtns button:hover{ background:#ffffff30; }
+
+  #hand{ display:flex; justify-content:center; align-items:flex-end; gap:12px; height:238px; padding-top:6px; }
+  .card{ width:158px; height:224px; border-radius:13px; position:relative; flex:0 0 auto; cursor:pointer;
+    background:linear-gradient(168deg,#fdf3da, var(--paper) 45%, var(--paper2)); color:var(--ink);
+    border:3px solid #b98a3e; box-shadow:0 10px 22px rgba(0,0,0,.55);
+    transform:rotate(var(--tilt,0deg)) translateY(var(--dip,0px));
+    transition:transform .16s ease, box-shadow .16s ease, filter .16s ease; padding:10px 11px; }
+  .card:hover, .card.focused{ transform:rotate(0deg) translateY(-26px) scale(1.06); z-index:5;
+    box-shadow:0 22px 34px rgba(0,0,0,.6), 0 0 0 3px var(--gold); }
+  .card.unaffordable{ filter:grayscale(.75) brightness(.72); cursor:not-allowed; }
+  .card .cost{ position:absolute; top:-11px; left:-11px; width:40px; height:40px; border-radius:50%; z-index:2;
+    background:radial-gradient(circle at 38% 32%, #fff3c4, var(--gold) 58%, #b97a17); border:2px solid #8a5f10;
+    display:grid; place-items:center; font-size:21px; font-weight:bold; color:#4a2f00; box-shadow:0 3px 8px rgba(0,0,0,.5); }
+  .card .key{ position:absolute; top:-9px; right:-9px; width:25px; height:25px; border-radius:7px; z-index:2;
+    background:#22303a; color:#ffe9a8; display:grid; place-items:center; font-size:14px; font-weight:bold; border:1px solid #ffe9a866; }
+  .card .cname{ font-size:17.5px; font-weight:bold; text-align:center; line-height:1.12; min-height:40px; padding:0 8px; }
+  .card .art{ height:76px; border-radius:9px; margin:5px 0 7px; display:grid; place-items:center; font-size:46px;
+    color:#fff; text-shadow:0 3px 8px rgba(0,0,0,.45); border:2px solid #0003; }
+  .card .type{ text-align:center; font-size:12.5px; letter-spacing:1.6px; text-transform:uppercase; color:#6b5433; }
+  .card .text{ font-size:14.5px; text-align:center; line-height:1.3; margin-top:4px; min-height:38px; }
+  .card .stats{ position:absolute; left:11px; right:11px; bottom:9px; display:flex; justify-content:space-between; font-size:19px; font-weight:bold; }
+  .card .stats .atk{ color:#b03a1e; } .card .stats .def{ color:#2e6b8f; }
+  .el-ember .art{ background:radial-gradient(circle at 50% 30%, #ffb25e, var(--ember) 70%); }
+  .el-tide  .art{ background:radial-gradient(circle at 50% 30%, #7fd1e8, var(--tide) 72%); }
+  .el-leaf  .art{ background:radial-gradient(circle at 50% 30%, #a8dd9a, var(--leaf) 72%); }
+  .el-star  .art{ background:radial-gradient(circle at 50% 30%, #cdb2f2, var(--star) 72%); }
+  .floater{ position:absolute; z-index:9; font-size:34px; font-weight:bold; pointer-events:none;
+    text-shadow:0 2px 6px #000; animation:floatup 1.15s ease forwards; }
+  @keyframes floatup{ from{transform:translateY(0); opacity:1} to{transform:translateY(-64px); opacity:0} }
+
+  /* ---------- overlays ---------- */
+  .overlay{ position:absolute; inset:0; z-index:20; display:grid; place-items:center;
+    background:radial-gradient(800px 520px at 50% 42%, rgba(18,60,58,.88), rgba(4,18,20,.94)); }
+  .panel{ text-align:center; max-width:860px; padding:34px 48px; }
+  .panel h1{ font-size:76px; letter-spacing:3px; color:var(--gold); text-shadow:0 4px 0 #7a4d08, 0 10px 34px #000; }
+  .panel h2{ font-size:58px; letter-spacing:2px; }
+  .panel .sub{ font-size:21px; font-style:italic; color:#dcefe4; margin:10px 0 18px; }
+  .panel p{ font-size:17.5px; line-height:1.55; color:#eaf4ec; margin:0 auto 14px; max-width:720px; }
+  .panel .rules{ display:flex; gap:14px; justify-content:center; margin:18px 0 22px; }
+  .rule{ width:236px; background:#ffffff12; border:1px solid #ffffff33; border-radius:14px; padding:14px 15px; font-size:15px; line-height:1.45; }
+  .rule .ricon{ font-size:30px; display:block; margin-bottom:6px; }
+  .rule b{ color:var(--gold); }
+  .bigbtn{ padding:16px 44px; font-size:24px; font-weight:bold; color:#3a2400; margin:4px 6px;
+    background:linear-gradient(180deg,#ffd98a,var(--gold)); box-shadow:0 5px 0 #9a6a14, 0 12px 24px rgba(0,0,0,.5); }
+  .bigbtn:hover{ filter:brightness(1.08); }
+  .ghostbtn{ padding:15px 30px; font-size:19px; color:var(--cream); background:#ffffff18; border:1px solid #ffffff44; margin:4px 6px; }
+  .keys{ margin-top:16px; font-size:14.5px; color:#bcd6c9; }
+  .keys kbd{ background:#22303a; border:1px solid #ffffff44; border-bottom-width:3px; border-radius:6px; padding:1px 8px; font-family:inherit; color:#ffe9a8; }
+  .fan{ display:flex; justify-content:center; margin:6px 0 2px; }
+  .fan .mini{ margin:0 -12px; }
+  .hidden{ display:none !important; }
+  #toast{ position:absolute; left:50%; top:118px; transform:translateX(-50%); z-index:15; pointer-events:none;
+    background:#06181add; border:1px solid var(--gold); color:#ffe9a8; border-radius:12px; padding:9px 20px; font-size:18px;
+    opacity:0; transition:opacity .25s; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="stars"></div>
+  <div class="lanterns" id="lanterns"></div>
+
+  <div id="table">
+    <div class="row">
+      <div class="portrait" id="foeFace">🦉</div>
+      <div class="who">
+        <div class="name">Madame Vesper</div>
+        <div class="role">Keeper of the Night Market</div>
+        <span class="shield" id="foeShield"></span>
+      </div>
+      <div class="hpwrap"><div class="hpbar"><div class="hpfill" id="foeHpFill"></div><div class="hptext" id="foeHpText"></div></div></div>
+      <div class="energy" id="foeEnergy"></div>
+      <div class="spacer"></div>
+      <div class="pile"><div class="stack">✦</div><span id="foeDeck"></span></div>
+      <div class="pile"><div class="stack" style="background:repeating-linear-gradient(45deg,#37505a 0 6px,#46636e 6px 12px)">♻</div><span id="foeDiscard"></span></div>
+    </div>
+    <div id="foeHand"></div>
+
+    <div id="arena">
+      <div id="log"></div>
+      <div id="center">
+        <div id="banner"></div>
+        <div id="chain"></div>
+        <div id="played"></div>
+      </div>
+      <div id="side">
+        <div class="statbox" id="scoreBox"></div>
+        <button id="endTurn">End Turn ⏎</button>
+        <div class="smallbtns">
+          <button id="helpBtn">How to play (H)</button>
+          <button id="muteBtn">Sound: on (M)</button>
+          <button id="restartBtn">Restart (R)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="portrait" id="youFace">🧣</div>
+      <div class="who">
+        <div class="name">You — the Lantern Runner</div>
+        <div class="role">Win the market's favour, one chain at a time</div>
+        <span class="shield" id="youShield"></span>
+      </div>
+      <div class="hpwrap"><div class="hpbar"><div class="hpfill ally" id="youHpFill"></div><div class="hptext" id="youHpText"></div></div></div>
+      <div class="energy" id="youEnergy"></div>
+      <div class="spacer"></div>
+      <div class="pile"><div class="stack">✦</div><span id="youDeck"></span></div>
+      <div class="pile"><div class="stack" style="background:repeating-linear-gradient(45deg,#37505a 0 6px,#46636e 6px 12px)">♻</div><span id="youDiscard"></span></div>
+    </div>
+    <div id="hand"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div class="overlay" id="titleScreen">
+    <div class="panel">
+      <div class="fan" id="titleFan"></div>
+      <h1>LANTERNCHAIN</h1>
+      <div class="sub">A card duel under the night-market lanterns</div>
+      <p>Madame Vesper keeps the market's last golden lantern. Out-duel her with a
+         hand of ember, tide, leaf and star cards — and keep your lanterns lit in a row.</p>
+      <div class="rules">
+        <div class="rule"><span class="ricon">🏮</span><b>Spend lanterns.</b> Each card costs lanterns (top-left). You refill every turn, and the market grants more as the duel deepens.</div>
+        <div class="rule"><span class="ricon">🔗</span><b>Chain one element.</b> Playing the same element back-to-back grows your chain: every link adds +1 damage to your strikes. Switching element breaks it.</div>
+        <div class="rule"><span class="ricon">🦉</span><b>Drop her to 0.</b> Guard cards raise shield, mends restore health, tricks draw cards. First duelist at 0 health loses the lantern.</div>
+      </div>
+      <button class="bigbtn" id="startBtn">▶&nbsp; Begin the Duel</button>
+      <button class="ghostbtn" id="diffBtn">Difficulty: Market (normal)</button>
+      <div class="keys">Click a card or press <kbd>1</kbd>–<kbd>7</kbd> · <kbd>Enter</kbd>/<kbd>Space</kbd> end turn · <kbd>H</kbd> help · <kbd>M</kbd> mute · <kbd>R</kbd> restart</div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="helpScreen">
+    <div class="panel">
+      <h2 style="color:var(--gold)">How to play</h2>
+      <p>On your turn, play any cards you can afford, then end your turn. Madame Vesper then plays her own hand.
+         At the start of your turn you draw back up and your lanterns refill.</p>
+      <div class="rules">
+        <div class="rule"><span class="ricon">⚔️</span><b>Strike</b> cards deal their ⚔ damage. Shield absorbs damage first and fades at the start of its owner's next turn.</div>
+        <div class="rule"><span class="ricon">🔗</span><b>Chains:</b> consecutive cards of one element (🔥 ember, 🌊 tide, 🍃 leaf, ⭐ star) add +1 strike damage per link beyond the first.</div>
+        <div class="rule"><span class="ricon">🃏</span><b>Deck out?</b> Your discard is reshuffled into your deck. Every card you play also scores points; win fast for a bigger purse.</div>
+      </div>
+      <button class="bigbtn" id="helpClose">Back to the duel</button>
+      <div class="keys">Press <kbd>Esc</kbd> or <kbd>H</kbd> to close</div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endScreen">
+    <div class="panel">
+      <div style="font-size:64px" id="endIcon">🏆</div>
+      <h2 id="endTitle">Victory!</h2>
+      <div class="sub" id="endSub"></div>
+      <p id="endStats"></p>
+      <button class="bigbtn" id="againBtn">↻&nbsp; Duel Again</button>
+      <button class="ghostbtn" id="titleBtn">Title screen</button>
+      <div class="keys">Press <kbd>R</kbd> for a rematch</div>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+/* Lanternchain — an original night-market card duel.
+   Static, offline, keyboard + mouse. No network requests. */
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const STAGE = params.get('stage') || '';
+const FREEZE = params.has('freeze');
+
+/* ---------- seeded rng (staging + reproducible shuffles) ---------- */
+let seed = (parseInt(params.get('seed') || '0', 10) >>> 0) || ((Math.random() * 2 ** 31) >>> 0);
+function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* ---------- card pool ---------- */
+const EL = {
+  ember:{ icon:'🔥', glyph:'◆', color:'#e4572e', label:'Ember' },
+  tide :{ icon:'🌊', glyph:'≈', color:'#2e86ab', label:'Tide'  },
+  leaf :{ icon:'🍃', glyph:'❧', color:'#4c956c', label:'Leaf'  },
+  star :{ icon:'⭐', glyph:'✦', color:'#8e6cc8', label:'Star'  },
+};
+/* kind: strike | guard | mend | trick ; fx: bonus effect code */
+const POOL = [
+  { name:'Ember Dart',      el:'ember', cost:1, kind:'strike', atk:3, text:'Deal 3 damage.' },
+  { name:'Cinder Fan',      el:'ember', cost:2, kind:'strike', atk:5, text:'Deal 5 damage.' },
+  { name:'Festival Rocket', el:'ember', cost:3, kind:'strike', atk:8, text:'Deal 8 damage. Loudly.' },
+  { name:'Ashen Veil',      el:'ember', cost:1, kind:'guard',  def:4, text:'Gain 4 shield.' },
+  { name:'Kindled Heart',   el:'ember', cost:2, kind:'mend',   heal:5, text:'Restore 5 health.' },
+  { name:'Tide Slap',       el:'tide',  cost:1, kind:'strike', atk:3, fx:'draw', text:'Deal 3 damage. Draw a card.' },
+  { name:'Harbour Surge',   el:'tide',  cost:3, kind:'strike', atk:7, text:'Deal 7 damage.' },
+  { name:'Mist Curtain',    el:'tide',  cost:2, kind:'guard',  def:7, text:'Gain 7 shield.' },
+  { name:'Moonlit Tea',     el:'tide',  cost:1, kind:'mend',   heal:4, text:'Restore 4 health.' },
+  { name:'Undertow',        el:'tide',  cost:2, kind:'trick',  fx:'drain', text:'Steal 2 lanterns from your foe next turn; gain 1 now.' },
+  { name:'Thorn Whip',      el:'leaf',  cost:1, kind:'strike', atk:4, text:'Deal 4 damage.' },
+  { name:'Bramble Wall',    el:'leaf',  cost:2, kind:'guard',  def:6, fx:'draw', text:'Gain 6 shield. Draw a card.' },
+  { name:'Orchard Feast',   el:'leaf',  cost:2, kind:'mend',   heal:7, text:'Restore 7 health.' },
+  { name:'Firefly Swarm',   el:'leaf',  cost:2, kind:'strike', atk:4, fx:'draw', text:'Deal 4 damage. Draw a card.' },
+  { name:'Starfall Pin',    el:'star',  cost:2, kind:'strike', atk:6, text:'Deal 6 damage.' },
+  { name:'Comet Ribbon',    el:'star',  cost:1, kind:'trick',  fx:'draw2', text:'Draw 2 cards.' },
+  { name:'Astral Aegis',    el:'star',  cost:3, kind:'guard',  def:10, text:'Gain 10 shield.' },
+  { name:'Wish Lantern',    el:'star',  cost:2, kind:'trick',  fx:'lantern', text:'Gain 2 lanterns this turn and draw a card.' },
+];
+const byName = n => POOL.find(c => c.name === n);
+function buildDeck(){
+  const deck = [];
+  for (const c of POOL) deck.push({ ...c });
+  for (const n of ['Ember Dart','Tide Slap','Thorn Whip','Ashen Veil','Moonlit Tea','Comet Ribbon'])
+    deck.push({ ...byName(n) });
+  return shuffle(deck); /* 24 cards */
+}
+
+/* ---------- state ---------- */
+const MAXHP = 32;
+function foeBonus(){ return difficulty === 'hard' ? 10 : 4; } /* Vesper defends her lantern */
+let S = null;
+let difficulty = 'normal'; /* normal | hard */
+function newDuelist(isYou){
+  return { isYou, hp: MAXHP, shield: 0, energy: 0, maxEnergy: 3, hand: [], deck: buildDeck(),
+           discard: [], chainEl: null, chain: 0, drainNext: 0 };
+}
+function newGame(){
+  S = { you: newDuelist(true), foe: newDuelist(false), turn: 1, phase: 'you',
+        score: 0, played: 0, bestChain: 0, log: [], over: false, startedAt: Date.now() };
+  S.foe.hp = MAXHP + foeBonus();
+  draw(S.you, 5); draw(S.foe, 5);
+  startTurn(S.you, true);
+  log('The market hushes. <b>Your move</b>, Lantern Runner.');
+  render();
+}
+function draw(d, n){
+  for (let i = 0; i < n; i++){
+    if (!d.deck.length){ d.deck = shuffle(d.discard); d.discard = []; if (!d.deck.length) return; }
+    if (d.hand.length < 7) d.hand.push(d.deck.pop()); else d.discard.push(d.deck.pop());
+  }
+}
+function energyFor(turn){ return Math.min(3 + Math.floor((turn - 1) / 2), 6); }
+function startTurn(d, first){
+  d.shield = 0; d.chainEl = null; d.chain = 0;
+  d.maxEnergy = energyFor(S.turn);
+  d.energy = Math.max(0, d.maxEnergy - d.drainNext); d.drainNext = 0;
+  if (!first) draw(d, 2);
+  while (d.hand.length < 4) draw(d, 1);
+}
+
+/* ---------- sound (synthesized, no files) ---------- */
+let audio = null, muted = false;
+function beep(freq, dur, type, gain){
+  if (muted) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.06, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* audio is decorative */ }
+}
+const sfx = {
+  play: () => { beep(660, .12, 'triangle'); beep(880, .16, 'sine', .04); },
+  hit:  () => beep(150, .22, 'sawtooth', .05),
+  guard:() => beep(330, .2, 'triangle', .05),
+  heal: () => { beep(523, .18, 'sine', .05); setTimeout(() => beep(784, .24, 'sine', .05), 110); },
+  chain:n => beep(520 + n * 90, .18, 'triangle', .06),
+  win:  () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, .34, 'triangle', .07), i * 150)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .36, 'sine', .06), i * 170)),
+};
+
+/* ---------- core play ---------- */
+function log(html){ S.log.push(html); if (S.log.length > 7) S.log.shift(); }
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.style.opacity = 0, 1600);
+}
+function floater(overFoe, text, color){
+  const el = document.createElement('div'); el.className = 'floater'; el.textContent = text; el.style.color = color;
+  el.style.left = (overFoe ? 300 : 300) + 'px'; el.style.top = (overFoe ? 70 : 470) + 'px';
+  $('app').appendChild(el); setTimeout(() => el.remove(), 1200);
+}
+function damage(target, amount, sourceName){
+  const blocked = Math.min(target.shield, amount);
+  target.shield -= blocked;
+  const through = amount - blocked;
+  target.hp = Math.max(0, target.hp - through);
+  const face = target.isYou ? $('youFace') : $('foeFace');
+  face.classList.remove('hit'); void face.offsetWidth; face.classList.add('hit');
+  floater(!target.isYou, through > 0 ? '-' + through : '🛡 blocked', through > 0 ? '#ff8a6b' : '#bfe3ff');
+  if (through > 0) sfx.hit(); else sfx.guard();
+  return through;
+}
+function playCard(d, idx){
+  const foe = d.isYou ? S.foe : S.you;
+  const card = d.hand[idx];
+  if (!card || card.cost > d.energy || S.over) return false;
+  d.hand.splice(idx, 1); d.energy -= card.cost; d.discard.push(card);
+  if (d.chainEl === card.el) d.chain += 1; else { d.chainEl = card.el; d.chain = 1; }
+  if (d.isYou){ S.played += 1; S.bestChain = Math.max(S.bestChain, d.chain); S.score += 10 + card.cost * 5; }
+  const who = d.isYou ? 'You play' : 'Vesper plays';
+  let note = '';
+  if (card.kind === 'strike'){
+    const bonus = d.chain - 1;
+    const dmg = card.atk + bonus;
+    const through = damage(foe, dmg, card.name);
+    note = ` for <b>${dmg}</b>${bonus ? ` (chain +${bonus})` : ''} — ${through} through`;
+    if (d.isYou) S.score += through * 4;
+    if (d.chain >= 2) sfx.chain(d.chain);
+  } else if (card.kind === 'guard'){
+    d.shield += card.def; note = ` — shield <b>${d.shield}</b>`; sfx.guard();
+    floater(!d.isYou, '🛡 +' + card.def, '#bfe3ff');
+  } else if (card.kind === 'mend'){
+    const healed = Math.min(card.heal, MAXHP + (d.isYou ? 0 : foeBonus()) - d.hp);
+    d.hp += Math.max(0, healed); note = ` — healed <b>${Math.max(0, healed)}</b>`; sfx.heal();
+    floater(!d.isYou, '💚 +' + Math.max(0, healed), '#9fe8a8');
+  } else { sfx.play(); }
+  if (card.fx === 'draw'){ draw(d, 1); note += ', draw 1'; }
+  if (card.fx === 'draw2'){ draw(d, 2); note += ' — draw 2'; }
+  if (card.fx === 'lantern'){ d.energy += 2; draw(d, 1); note += ' — +2 lanterns, draw 1'; }
+  if (card.fx === 'drain'){ foe.drainNext += 2; d.energy += 1; note += ' — foe loses 2 lanterns next turn'; }
+  log(`${who} <b>${card.name}</b>${note}.`);
+  showPlayed(card, d.isYou);
+  if (foe.hp <= 0) return endGame(d.isYou), true;
+  if (d.hp <= 0) return endGame(!d.isYou), true;
+  render();
+  return true;
+}
+function showPlayed(card, mine){
+  const box = $('played');
+  const el = document.createElement('div'); el.className = 'mini';
+  el.style.borderColor = EL[card.el].color;
+  el.innerHTML = `<div class="glyph" style="color:${EL[card.el].color}">${EL[card.el].icon}</div>
+    <div class="mname">${card.name}</div>
+    <div class="mstat">${card.kind === 'strike' ? '⚔ ' + card.atk : card.kind === 'guard' ? '🛡 ' + card.def : card.kind === 'mend' ? '💚 ' + card.heal : '✦ trick'}</div>
+    <div style="font-size:11px;color:#6b5433">${mine ? 'yours' : "Vesper's"}</div>`;
+  box.appendChild(el);
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+}
+function endTurn(){
+  if (!S || S.over || S.phase !== 'you') return;
+  S.phase = 'foe'; $('played').innerHTML = '';
+  log('You lower your lanterns. <b>Madame Vesper</b> stirs…');
+  render();
+  setTimeout(foeTurn, FREEZE ? 0 : 650);
+}
+function foeTurn(){
+  if (S.over) return;
+  startTurn(S.foe, false);
+  render();
+  const step = () => {
+    if (S.over) return;
+    const idx = chooseFoeCard();
+    if (idx < 0){
+      S.turn += 1; S.phase = 'you'; $('played').innerHTML = '';
+      startTurn(S.you, false);
+      log(`— Turn <b>${S.turn}</b>. Your lanterns refill to ${S.you.energy}.`);
+      render(); return;
+    }
+    playCard(S.foe, idx);
+    render();
+    setTimeout(step, FREEZE ? 0 : 780);
+  };
+  setTimeout(step, FREEZE ? 0 : 500);
+}
+/* Vesper: heal when hurt, guard when threatened, chain strikes when she can. */
+function chooseFoeCard(){
+  const d = S.foe, affordable = d.hand.map((c, i) => [c, i]).filter(([c]) => c.cost <= d.energy);
+  if (!affordable.length) return -1;
+  const smart = difficulty === 'hard' ? 1 : 0.75;
+  const pick = list => list.length ? list[0][1] : -1;
+  if (d.hp <= 11){
+    const mend = affordable.filter(([c]) => c.kind === 'mend').sort((a, b) => b[0].heal - a[0].heal);
+    if (mend.length && rnd() < smart + 0.2) return pick(mend);
+  }
+  const chainStrikes = affordable.filter(([c]) => c.kind === 'strike' && c.el === d.chainEl)
+                                 .sort((a, b) => b[0].atk - a[0].atk);
+  if (chainStrikes.length) return pick(chainStrikes);
+  const lethal = affordable.filter(([c]) => c.kind === 'strike' && c.atk + Math.max(0, d.chain - 1) >= S.you.hp + S.you.shield);
+  if (lethal.length) return pick(lethal);
+  if (S.you.chain >= 2 && d.shield < 5){
+    const guard = affordable.filter(([c]) => c.kind === 'guard').sort((a, b) => b[0].def - a[0].def);
+    if (guard.length && rnd() < smart) return pick(guard);
+  }
+  const scored = affordable.map(([c, i]) => {
+    let v = c.kind === 'strike' ? c.atk * 2.1 : c.kind === 'guard' ? c.def * 0.55
+          : c.kind === 'mend' ? (d.hp < 24 ? c.heal * 1.1 : 1) : 4.5;
+    if (c.el === d.chainEl) v += 3;
+    if (c.fx) v += 1.6;
+    return [v + rnd() * (difficulty === 'hard' ? 0.6 : 2.4), i];
+  }).sort((a, b) => b[0] - a[0]);
+  return scored[0][1];
+}
+function endGame(youWon){
+  S.over = true; S.phase = 'over';
+  const secs = Math.max(1, Math.round((Date.now() - S.startedAt) / 1000));
+  if (youWon) S.score += 300 + S.you.hp * 10 + Math.max(0, 240 - secs);
+  $('endIcon').textContent = youWon ? '🏆🏮' : '🦉🌑';
+  $('endTitle').textContent = youWon ? 'Victory — the lantern is yours!' : 'Defeat — the market goes dark';
+  $('endTitle').style.color = youWon ? 'var(--gold)' : '#ff9d8a';
+  $('endSub').textContent = youWon
+    ? 'Madame Vesper bows and unhooks the golden lantern. The whole market applauds.'
+    : 'Madame Vesper folds her wings. "Come back when your chain is longer, runner."';
+  $('endStats').innerHTML =
+    `Score <b style="color:var(--gold)">${S.score}</b> · Turns <b>${S.turn}</b> · Cards played <b>${S.played}</b> · ` +
+    `Best chain <b>×${S.bestChain}</b> · Your health <b>${S.you.hp}</b> vs Vesper <b>${S.foe.hp}</b> · ${secs}s`;
+  $('endScreen').classList.remove('hidden');
+  if (youWon) sfx.win(); else sfx.lose();
+  render();
+}
+</script>
+<script>
+'use strict';
+/* ---------- rendering ---------- */
+function energyHtml(d){
+  let h = '<span style="margin-right:2px">🏮</span>';
+  for (let i = 0; i < Math.max(d.maxEnergy, d.energy); i++)
+    h += `<span class="orb${i < d.energy ? '' : ' spent'}">${i < d.energy ? '✦' : '·'}</span>`;
+  return h + `<span style="margin-left:4px">${d.energy}/${d.maxEnergy}</span>`;
+}
+function cardHtml(card, i){
+  const afford = S.phase === 'you' && !S.over && card.cost <= S.you.energy;
+  const n = S.you.hand.length, mid = (n - 1) / 2;
+  const tilt = (i - mid) * 2.2, dip = Math.abs(i - mid) * 7;
+  return `<div class="card el-${card.el}${afford ? '' : ' unaffordable'}" data-i="${i}"
+      style="--tilt:${tilt}deg;--dip:${dip}px" title="${card.name} — ${card.text}">
+    <div class="cost">${card.cost}</div><div class="key">${i + 1}</div>
+    <div class="cname">${card.name}</div>
+    <div class="art">${EL[card.el].icon}</div>
+    <div class="type">${EL[card.el].label} · ${card.kind}</div>
+    <div class="text">${card.text}</div>
+    <div class="stats"><span class="atk">${card.atk ? '⚔ ' + card.atk : ''}</span>
+    <span class="def">${card.def ? '🛡 ' + card.def : card.heal ? '💚 ' + card.heal : ''}</span></div>
+  </div>`;
+}
+function render(){
+  if (!S) return;
+  const { you, foe } = S;
+  const foeMax = MAXHP + foeBonus();
+  $('foeHpFill').style.width = (foe.hp / foeMax * 100) + '%';
+  $('foeHpText').textContent = `❤ ${foe.hp} / ${foeMax}`;
+  $('youHpFill').style.width = (you.hp / MAXHP * 100) + '%';
+  $('youHpText').textContent = `❤ ${you.hp} / ${MAXHP}`;
+  $('foeShield').textContent = foe.shield ? `🛡 Shield ${foe.shield}` : '';
+  $('youShield').textContent = you.shield ? `🛡 Shield ${you.shield}` : '';
+  $('foeEnergy').innerHTML = energyHtml(foe);
+  $('youEnergy').innerHTML = energyHtml(you);
+  $('foeDeck').textContent = `Deck ${foe.deck.length}`;
+  $('foeDiscard').textContent = `Discard ${foe.discard.length}`;
+  $('youDeck').textContent = `Deck ${you.deck.length}`;
+  $('youDiscard').textContent = `Discard ${you.discard.length}`;
+  $('foeHand').innerHTML = foe.hand.map((c, i) => {
+    const mid = (foe.hand.length - 1) / 2;
+    return `<div class="cardback" style="--tilt:${(i - mid) * 3}deg;--dip:${Math.abs(i - mid) * 4}px">🏮</div>`;
+  }).join('');
+  $('hand').innerHTML = you.hand.map(cardHtml).join('');
+  document.querySelectorAll('#hand .card').forEach(el => {
+    el.addEventListener('click', () => tryPlay(parseInt(el.dataset.i, 10)));
+  });
+  $('banner').textContent = S.over ? '' :
+    S.phase === 'you' ? `Turn ${S.turn} — your move` : 'Madame Vesper is playing…';
+  const d = S.phase === 'you' ? you : foe;
+  $('chain').innerHTML = d.chain >= 1 && d.chainEl
+    ? `${EL[d.chainEl].icon} ${d.isYou ? 'Your' : "Vesper's"} ${EL[d.chainEl].label} chain ` +
+      Array.from({ length: d.chain }, () => `<span class="pip" style="background:${EL[d.chainEl].color}"></span>`).join('') +
+      (d.chain >= 2 ? ` <b>+${d.chain - 1} strike damage</b>` : ' — play another ' + EL[d.chainEl].label + ' card to grow it')
+    : 'Chain one element back-to-back for bonus strike damage 🔗';
+  $('scoreBox').innerHTML =
+    `Score <b>${S.score}</b><br>Cards played <b>${S.played}</b> · Best chain <b>×${S.bestChain}</b><br>` +
+    `Difficulty <b style="font-size:15px">${difficulty === 'hard' ? 'Owl (hard)' : 'Market (normal)'}</b>`;
+  $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+  $('endTurn').disabled = S.phase !== 'you' || S.over;
+  $('muteBtn').textContent = muted ? 'Sound: off (M)' : 'Sound: on (M)';
+}
+function tryPlay(i){
+  if (!S || S.over || S.phase !== 'you') return;
+  const card = S.you.hand[i];
+  if (!card) return;
+  if (card.cost > S.you.energy){ toast(`Not enough lanterns for ${card.name} (needs ${card.cost}, you have ${S.you.energy})`); beep(196, .18, 'square', .04); return; }
+  sfx.play();
+  playCard(S.you, i);
+}
+
+/* ---------- screens & input ---------- */
+function show(id){ ['titleScreen', 'helpScreen', 'endScreen'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
+function startGame(){ show(''); $('played').innerHTML = ''; newGame(); }
+$('startBtn').addEventListener('click', startGame);
+$('againBtn').addEventListener('click', startGame);
+$('titleBtn').addEventListener('click', () => show('titleScreen'));
+$('restartBtn').addEventListener('click', startGame);
+$('endTurn').addEventListener('click', endTurn);
+$('helpBtn').addEventListener('click', () => $('helpScreen').classList.remove('hidden'));
+$('helpClose').addEventListener('click', () => $('helpScreen').classList.add('hidden'));
+$('muteBtn').addEventListener('click', () => { muted = !muted; render(); });
+$('diffBtn').addEventListener('click', () => {
+  difficulty = difficulty === 'normal' ? 'hard' : 'normal';
+  $('diffBtn').textContent = difficulty === 'hard' ? 'Difficulty: Owl (hard, Vesper +10 ❤)' : 'Difficulty: Market (normal)';
+});
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'm'){ muted = !muted; render(); return; }
+  if (k === 'h' || k === 'escape'){ $('helpScreen').classList.toggle('hidden'); return; }
+  if (!$('titleScreen').classList.contains('hidden')){
+    if (k === 'enter' || k === ' '){ e.preventDefault(); startGame(); } return;
+  }
+  if (k === 'r'){ startGame(); return; }
+  if (S && S.over) return;
+  if (k >= '1' && k <= '7') tryPlay(parseInt(k, 10) - 1);
+  else if (k === 'enter' || k === ' '){ e.preventDefault(); endTurn(); }
+});
+
+/* ---------- decoration + title fan ---------- */
+(function decorate(){
+  const spots = [40, 190, 360, 540, 720, 900, 1060, 1190];
+  $('lanterns').innerHTML = spots.map((x, i) =>
+    `<div class="lantern" style="left:${x}px;animation-delay:${(i % 4) * 0.7}s;transform:scale(${i % 2 ? 0.8 : 1})"></div>`).join('');
+  $('titleFan').innerHTML = ['Festival Rocket', 'Mist Curtain', 'Orchard Feast', 'Starfall Pin'].map((n, i) => {
+    const c = byName(n);
+    return `<div class="mini" style="border-color:${EL[c.el].color};transform:rotate(${(i - 1.5) * 7}deg)">
+      <div class="glyph" style="color:${EL[c.el].color}">${EL[c.el].icon}</div>
+      <div class="mname">${c.name}</div>
+      <div class="mstat">${c.atk ? '⚔ ' + c.atk : c.def ? '🛡 ' + c.def : '💚 ' + c.heal} · 🏮${c.cost}</div></div>`;
+  }).join('');
+})();
+
+/* ---------- staging for screenshots (?stage=battle|win|lose&freeze=1) ---------- */
+function stageBattle(){
+  show(''); newGame();
+  const you = S.you, foe = S.foe;
+  you.hp = 24; foe.hp = 19; foe.shield = 4; you.shield = 6;
+  you.hand = ['Cinder Fan', 'Ember Dart', 'Mist Curtain', 'Orchard Feast', 'Comet Ribbon'].map(n => ({ ...byName(n) }));
+  foe.hand = ['Thorn Whip', 'Ashen Veil', 'Starfall Pin', 'Moonlit Tea'].map(n => ({ ...byName(n) }));
+  you.energy = 4; you.maxEnergy = 5; foe.energy = 2; foe.maxEnergy = 5;
+  you.chainEl = 'ember'; you.chain = 2; S.turn = 5; S.score = 486; S.played = 11; S.bestChain = 3;
+  S.log = ['Vesper plays <b>Thorn Whip</b> for <b>4</b> — 0 through your shield.',
+           '— Turn <b>5</b>. Your lanterns refill to 5.',
+           'You play <b>Ashen Veil</b> — shield <b>6</b>.',
+           'You play <b>Ember Dart</b> for <b>3</b> — 3 through. 🔥 chain ×2!'];
+  $('played').innerHTML = ''; showPlayed(byName('Ashen Veil'), true); showPlayed(byName('Ember Dart'), true);
+  render();
+}
+if (STAGE === 'battle'){ stageBattle(); }
+else if (STAGE === 'win'){ stageBattle(); S.foe.hp = 0; S.you.hp = 17; endGame(true); }
+else if (STAGE === 'lose'){ stageBattle(); S.you.hp = 0; S.foe.hp = 9; endGame(false); }
+else { /* title over a fresh table */ newGame(); show('titleScreen'); }
+window.__lanternchain = { get state(){ return S; }, startGame, tryPlay, endTurn, playCard };
+</script>
+</body>
+</html>
